@@ -38,6 +38,7 @@ interface SessionInfo {
   reviewDecision: ReviewDecision | null;
   pendingThreads: number | null;
   activity: ActivityState | null;
+  attachCommand: string;
 }
 
 async function gatherSessionInfo(
@@ -62,6 +63,7 @@ async function gatherSessionInfo(
   const tmuxTarget = session.runtimeHandle?.id ?? session.id;
   const activityTs = await getTmuxActivity(tmuxTarget);
   const lastActivity = activityTs ? formatAge(activityTs) : "-";
+  const attachCommand = session.attachInfo?.command ?? `tmux attach -t ${tmuxTarget}`;
 
   // Get agent's auto-generated summary via introspection
   let claudeSummary: string | null = null;
@@ -128,6 +130,7 @@ async function gatherSessionInfo(
     reviewDecision,
     pendingThreads,
     activity,
+    attachCommand,
   };
 }
 
@@ -184,6 +187,7 @@ function printSessionRow(info: SessionInfo): void {
   if (displaySummary) {
     console.log(`  ${" ".repeat(COL.session)}${chalk.dim(displaySummary.slice(0, 60))}`);
   }
+  console.log(`  ${" ".repeat(COL.session)}${chalk.dim(`Attach: ${info.attachCommand}`)}`);
 }
 
 export function registerStatus(program: Command): void {

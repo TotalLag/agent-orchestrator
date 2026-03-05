@@ -1,8 +1,11 @@
 import chalk from "chalk";
 import type { Command } from "commander";
+import type { Session } from "@composio/ao-core";
 import { loadConfig } from "@composio/ao-core";
-import { exec, getTmuxSessions } from "../lib/shell.js";
-import { matchesPrefix } from "../lib/session-utils.js";
+import { getSessionManager } from "../lib/create-session-manager.js";
+import { getRuntime } from "../lib/plugins.js";
+import { exec } from "../lib/shell.js";
+import { getAttachCommand } from "../lib/session-utils.js";
 
 async function openInTerminal(sessionName: string, newWindow?: boolean): Promise<boolean> {
   try {
@@ -23,30 +26,24 @@ export function registerOpen(program: Command): void {
     .option("-w, --new-window", "Open in a new terminal window")
     .action(async (target: string | undefined, opts: { newWindow?: boolean }) => {
       const config = loadConfig();
-      const allTmux = await getTmuxSessions();
+      const sm = await getSessionManager(config);
+      const allSessions = await sm.list();
 
-      let sessionsToOpen: string[] = [];
+      let sessionsToOpen: Session[] = [];
 
       if (!target || target === "all") {
-        // Open all sessions across all projects
-        for (const [projectId, project] of Object.entries(config.projects)) {
-          const prefix = project.sessionPrefix || projectId;
-          const matching = allTmux.filter((s) => matchesPrefix(s, prefix));
-          sessionsToOpen.push(...matching);
-        }
+        sessionsToOpen = allSessions;
       } else if (config.projects[target]) {
-        // Open all sessions for a specific project
-        const project = config.projects[target];
-        const prefix = project.sessionPrefix || target;
-        sessionsToOpen = allTmux.filter((s) => matchesPrefix(s, prefix));
-      } else if (allTmux.includes(target)) {
-        // Open a specific session
-        sessionsToOpen = [target];
+        sessionsToOpen = allSessions.filter((session) => session.projectId === target);
       } else {
-        console.error(
-          chalk.red(`Unknown target: ${target}\nSpecify a session name, project ID, or "all".`),
-        );
-        process.exit(1);
+        const session = allSessions.find((candidate) => candidate.id === target);
+        if (!session) {
+          console.error(
+            chalk.red(`Unknown target: ${target}\nSpecify a session name, project ID, or "all".`),
+          );
+          process.exit(1);
+        }
+        sessionsToOpen = [session];
       }
 
       if (sessionsToOpen.length === 0) {
@@ -60,14 +57,20 @@ export function registerOpen(program: Command): void {
         ),
       );
 
-      for (const session of sessionsToOpen.sort()) {
-        const opened = await openInTerminal(session, opts.newWindow);
+      for (const session of sessionsToOpen.sort((a, b) => a.id.localeCompare(b.id))) {
+        const terminalTarget = session.runtimeHandle?.id ?? session.id;
+        const opened = await openInTerminal(terminalTarget, opts.newWindow);
         if (opened) {
-          console.log(chalk.green(`  Opened: ${session}`));
+          console.log(chalk.green(`  Opened: ${session.id}`));
         } else {
-          console.log(
-            `  ${chalk.yellow(session)} — attach with: ${chalk.dim(`tmux attach -t ${session}`)}`,
-          );
+          let attachCommand = `tmux attach -t ${terminalTarget}`;
+          try {
+            const runtime = getRuntime(config, session.projectId);
+            attachCommand = await getAttachCommand(session, runtime);
+          } catch {
+            attachCommand = `tmux attach -t ${terminalTarget}`;
+          }
+          console.log(`  ${chalk.yellow(session.id)} — attach with: ${chalk.dim(attachCommand)}`);
         }
       }
       console.log();

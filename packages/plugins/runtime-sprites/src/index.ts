@@ -1,7 +1,20 @@
-import type { PluginModule, Runtime, RuntimeCreateConfig, RuntimeHandle } from "@composio/ao-core";
+import type {
+  AttachInfo,
+  PluginModule,
+  Runtime,
+  RuntimeCreateConfig,
+  RuntimeHandle,
+} from "@composio/ao-core";
+import { execFile } from "node:child_process";
+import { access, cp, mkdir } from "node:fs/promises";
+import { homedir } from "node:os";
+import { dirname, join } from "node:path";
+import { promisify } from "node:util";
 
+const execFileAsync = promisify(execFile);
 const SAFE_SESSION_ID = /^[a-zA-Z0-9_-]+$/;
 const MAX_OUTPUT_LINES = 1000;
+const SPRITE_EXISTS_CACHE = new Map<string, boolean>();
 
 type UnknownRecord = Record<string, unknown>;
 
@@ -88,6 +101,72 @@ function pushOutputLines(state: SessionState, chunk: string): void {
 function assertValidSessionId(sessionId: string): void {
   if (!SAFE_SESSION_ID.test(sessionId)) {
     throw new Error(`Invalid session ID '${sessionId}'. Use only [a-zA-Z0-9_-].`);
+  }
+}
+
+async function ensureSpriteExists(spriteName: string, token: string): Promise<void> {
+  if (SPRITE_EXISTS_CACHE.get(spriteName)) {
+    return;
+  }
+
+  try {
+    const spriteCliPath =
+      process.env["SPRITE_CLI_PATH"] || `${process.env["HOME"]}/.local/bin/sprite`;
+    const { stdout } = await execFileAsync(spriteCliPath, ["ls"], {
+      env: { ...process.env, SPRITES_TOKEN: token },
+      timeout: 30_000,
+    });
+
+    const lines = stdout.split("\n").filter((line) => line.trim());
+    const exists = lines.some(
+      (line) =>
+        line.trim() === spriteName ||
+        line.includes(`\t${spriteName}`) ||
+        line.includes(` ${spriteName}`),
+    );
+
+    if (!exists) {
+      await execFileAsync(spriteCliPath, ["create", spriteName], {
+        env: { ...process.env, SPRITES_TOKEN: token },
+        timeout: 60_000,
+      });
+    }
+
+    SPRITE_EXISTS_CACHE.set(spriteName, true);
+  } catch (error) {
+    throw new Error(
+      `Failed to ensure sprite '${spriteName}' exists: ${error instanceof Error ? error.message : String(error)}`,
+    );
+  }
+}
+
+async function copyOpenCodeConfigs(destRoot: string): Promise<void> {
+  const sourceAndDest = [
+    {
+      sourcePath: join(homedir(), ".config", "opencode"),
+      destinationPath: join(destRoot, ".config", "opencode"),
+    },
+    {
+      sourcePath: join(homedir(), ".opencode"),
+      destinationPath: join(destRoot, ".opencode"),
+    },
+  ];
+
+  for (const { sourcePath, destinationPath } of sourceAndDest) {
+    try {
+      await access(sourcePath);
+    } catch {
+      continue;
+    }
+
+    try {
+      await mkdir(dirname(destinationPath), { recursive: true });
+      await cp(sourcePath, destinationPath, { recursive: true, force: true });
+    } catch (error) {
+      console.warn(
+        `Warning: failed to copy OpenCode config '${sourcePath}' to '${destinationPath}': ${error instanceof Error ? error.message : String(error)}`,
+      );
+    }
   }
 }
 
@@ -248,6 +327,10 @@ export function create(): Runtime {
       const { SpritesClient } = await loadSpritesModule();
       const client = new SpritesClient(token);
       const spriteName = `ao-${config.sessionId}`;
+
+      await ensureSpriteExists(spriteName, token);
+      await copyOpenCodeConfigs(config.workspacePath);
+
       const sprite = await callMethod(client, "sprite", spriteName);
       if (!sprite) {
         throw new Error(`Sprites client did not return a sprite for '${spriteName}'`);
@@ -319,6 +402,15 @@ export function create(): Runtime {
         return false;
       }
       return await sessionAlive(state);
+    },
+
+    async getAttachInfo(handle: RuntimeHandle): Promise<AttachInfo> {
+      const spriteName = String(handle.data["spriteName"] ?? `ao-${handle.id}`);
+      return {
+        type: "sprites",
+        target: spriteName,
+        command: `sprite console -s ${spriteName}`,
+      };
     },
   };
 }

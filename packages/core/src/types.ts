@@ -154,6 +154,8 @@ export interface Session {
   /** Runtime handle for communicating with the session */
   runtimeHandle: RuntimeHandle | null;
 
+  attachInfo?: AttachInfo;
+
   /** Agent session info (summary, cost, etc.) */
   agentInfo: AgentSessionInfo | null;
 
@@ -244,7 +246,7 @@ export interface RuntimeMetrics {
 
 export interface AttachInfo {
   /** How to connect: tmux attach, docker exec, SSH, web URL, etc. */
-  type: "tmux" | "docker" | "ssh" | "web" | "process";
+  type: "tmux" | "docker" | "ssh" | "web" | "process" | "sprites";
   /** For tmux: session name. For docker: container ID. For web: URL. */
   target: string;
   /** Optional: command to run to attach */

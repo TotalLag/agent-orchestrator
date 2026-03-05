@@ -71,6 +71,9 @@ importers:
       '@composio/ao-plugin-runtime-process':
         specifier: workspace:*
         version: link:../plugins/runtime-process
+      '@composio/ao-plugin-runtime-sprites':
+        specifier: workspace:*
+        version: link:../plugins/runtime-sprites
       '@composio/ao-plugin-runtime-tmux':
         specifier: workspace:*
         version: link:../plugins/runtime-tmux

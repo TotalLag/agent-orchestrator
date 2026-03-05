@@ -1,8 +1,11 @@
-import type { Agent, OrchestratorConfig, SCM } from "@composio/ao-core";
+import type { Agent, OrchestratorConfig, Runtime, SCM } from "@composio/ao-core";
 import claudeCodePlugin from "@composio/ao-plugin-agent-claude-code";
 import codexPlugin from "@composio/ao-plugin-agent-codex";
 import aiderPlugin from "@composio/ao-plugin-agent-aider";
 import opencodePlugin from "@composio/ao-plugin-agent-opencode";
+import processRuntimePlugin from "@composio/ao-plugin-runtime-process";
+import spritesRuntimePlugin from "@composio/ao-plugin-runtime-sprites";
+import tmuxRuntimePlugin from "@composio/ao-plugin-runtime-tmux";
 import githubSCMPlugin from "@composio/ao-plugin-scm-github";
 
 const agentPlugins: Record<string, { create(): Agent }> = {
@@ -14,6 +17,12 @@ const agentPlugins: Record<string, { create(): Agent }> = {
 
 const scmPlugins: Record<string, { create(): SCM }> = {
   github: githubSCMPlugin,
+};
+
+const runtimePlugins: Record<string, { create(): Runtime }> = {
+  tmux: tmuxRuntimePlugin,
+  process: processRuntimePlugin,
+  sprites: spritesRuntimePlugin,
 };
 
 /**
@@ -47,6 +56,16 @@ export function getSCM(config: OrchestratorConfig, projectId: string): SCM {
   const plugin = scmPlugins[scmName];
   if (!plugin) {
     throw new Error(`Unknown SCM plugin: ${scmName}`);
+  }
+  return plugin.create();
+}
+
+export function getRuntime(config: OrchestratorConfig, projectId?: string): Runtime {
+  const runtimeName =
+    (projectId ? config.projects[projectId]?.runtime : undefined) || config.defaults.runtime;
+  const plugin = runtimePlugins[runtimeName];
+  if (!plugin) {
+    throw new Error(`Unknown runtime plugin: ${runtimeName}`);
   }
   return plugin.create();
 }

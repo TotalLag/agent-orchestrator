@@ -1,4 +1,4 @@
-import type { OrchestratorConfig } from "@composio/ao-core";
+import type { OrchestratorConfig, Runtime, Session } from "@composio/ao-core";
 
 export function escapeRegex(str: string): string {
   return str.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -21,4 +21,21 @@ export function findProjectForSession(
     }
   }
   return null;
+}
+
+export async function getAttachCommand(session: Session, runtime?: Runtime): Promise<string> {
+  if (session.attachInfo) {
+    return session.attachInfo.command ?? `${session.attachInfo.type} ${session.attachInfo.target}`;
+  }
+
+  if (runtime?.getAttachInfo && session.runtimeHandle) {
+    try {
+      const info = await runtime.getAttachInfo(session.runtimeHandle);
+      return info.command ?? `${info.type} ${info.target}`;
+    } catch {
+      return `tmux attach -t ${session.runtimeHandle.id}`;
+    }
+  }
+
+  return `tmux attach -t ${session.runtimeHandle?.id ?? session.id}`;
 }

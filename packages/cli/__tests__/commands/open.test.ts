@@ -1,27 +1,44 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 
-const { mockExec, mockConfigRef, mockTmux } = vi.hoisted(() => ({
+type TestSession = {
+  id: string;
+  projectId: string;
+  runtimeHandle: { id: string } | null;
+};
+
+const { mockExec, mockConfigRef, mockSessionsRef, mockGetAttachCommand } = vi.hoisted(() => ({
   mockExec: vi.fn(),
-  mockTmux: vi.fn(),
   mockConfigRef: { current: null as Record<string, unknown> | null },
+  mockSessionsRef: { current: [] as TestSession[] },
+  mockGetAttachCommand: vi.fn(),
 }));
 
 vi.mock("../../src/lib/shell.js", () => ({
   exec: mockExec,
   execSilent: vi.fn(),
-  tmux: mockTmux,
+  tmux: vi.fn(),
   git: vi.fn(),
   gh: vi.fn(),
-  getTmuxSessions: async () => {
-    const output = await mockTmux("list-sessions", "-F", "#{session_name}");
-    if (!output) return [];
-    return output.split("\n").filter(Boolean);
-  },
+  getTmuxSessions: vi.fn(),
   getTmuxActivity: vi.fn().mockResolvedValue(null),
 }));
 
 vi.mock("@composio/ao-core", () => ({
   loadConfig: () => mockConfigRef.current,
+}));
+
+vi.mock("../../src/lib/create-session-manager.js", () => ({
+  getSessionManager: vi.fn(async () => ({
+    list: vi.fn(async () => mockSessionsRef.current),
+  })),
+}));
+
+vi.mock("../../src/lib/plugins.js", () => ({
+  getRuntime: vi.fn(() => undefined),
+}));
+
+vi.mock("../../src/lib/session-utils.js", () => ({
+  getAttachCommand: mockGetAttachCommand,
 }));
 
 import { Command } from "commander";
@@ -71,8 +88,10 @@ beforeEach(() => {
   });
 
   mockExec.mockReset();
-  mockTmux.mockReset();
+  mockSessionsRef.current = [];
+  mockGetAttachCommand.mockReset();
   mockExec.mockResolvedValue({ stdout: "", stderr: "" });
+  mockGetAttachCommand.mockResolvedValue("tmux attach -t fallback");
 });
 
 afterEach(() => {
@@ -81,10 +100,11 @@ afterEach(() => {
 
 describe("open command", () => {
   it("opens all sessions when target is 'all'", async () => {
-    mockTmux.mockImplementation(async (...args: string[]) => {
-      if (args[0] === "list-sessions") return "app-1\napp-2\nbackend-1";
-      return null;
-    });
+    mockSessionsRef.current = [
+      { id: "app-1", projectId: "my-app", runtimeHandle: { id: "app-1" } },
+      { id: "app-2", projectId: "my-app", runtimeHandle: { id: "app-2" } },
+      { id: "backend-1", projectId: "backend", runtimeHandle: { id: "backend-1" } },
+    ];
 
     await program.parseAsync(["node", "test", "open", "all"]);
 
@@ -96,10 +116,9 @@ describe("open command", () => {
   });
 
   it("opens all sessions when no target given", async () => {
-    mockTmux.mockImplementation(async (...args: string[]) => {
-      if (args[0] === "list-sessions") return "app-1";
-      return null;
-    });
+    mockSessionsRef.current = [
+      { id: "app-1", projectId: "my-app", runtimeHandle: { id: "app-1" } },
+    ];
 
     await program.parseAsync(["node", "test", "open"]);
 
@@ -108,10 +127,11 @@ describe("open command", () => {
   });
 
   it("opens sessions for a specific project", async () => {
-    mockTmux.mockImplementation(async (...args: string[]) => {
-      if (args[0] === "list-sessions") return "app-1\napp-2\nbackend-1";
-      return null;
-    });
+    mockSessionsRef.current = [
+      { id: "app-1", projectId: "my-app", runtimeHandle: { id: "app-1" } },
+      { id: "app-2", projectId: "my-app", runtimeHandle: { id: "app-2" } },
+      { id: "backend-1", projectId: "backend", runtimeHandle: { id: "backend-1" } },
+    ];
 
     await program.parseAsync(["node", "test", "open", "my-app"]);
 
@@ -123,10 +143,10 @@ describe("open command", () => {
   });
 
   it("opens a single session by name", async () => {
-    mockTmux.mockImplementation(async (...args: string[]) => {
-      if (args[0] === "list-sessions") return "app-1\napp-2";
-      return null;
-    });
+    mockSessionsRef.current = [
+      { id: "app-1", projectId: "my-app", runtimeHandle: { id: "app-1" } },
+      { id: "app-2", projectId: "my-app", runtimeHandle: { id: "app-2" } },
+    ];
 
     await program.parseAsync(["node", "test", "open", "app-1"]);
 
@@ -136,10 +156,9 @@ describe("open command", () => {
   });
 
   it("rejects unknown target", async () => {
-    mockTmux.mockImplementation(async (...args: string[]) => {
-      if (args[0] === "list-sessions") return "app-1";
-      return null;
-    });
+    mockSessionsRef.current = [
+      { id: "app-1", projectId: "my-app", runtimeHandle: { id: "app-1" } },
+    ];
 
     await expect(program.parseAsync(["node", "test", "open", "nonexistent"])).rejects.toThrow(
       "process.exit(1)",
@@ -147,10 +166,9 @@ describe("open command", () => {
   });
 
   it("passes --new-window flag to open-iterm-tab", async () => {
-    mockTmux.mockImplementation(async (...args: string[]) => {
-      if (args[0] === "list-sessions") return "app-1";
-      return null;
-    });
+    mockSessionsRef.current = [
+      { id: "app-1", projectId: "my-app", runtimeHandle: { id: "app-1" } },
+    ];
 
     await program.parseAsync(["node", "test", "open", "-w", "app-1"]);
 
@@ -158,20 +176,20 @@ describe("open command", () => {
   });
 
   it("falls back gracefully when open-iterm-tab fails", async () => {
-    mockTmux.mockImplementation(async (...args: string[]) => {
-      if (args[0] === "list-sessions") return "app-1";
-      return null;
-    });
+    mockSessionsRef.current = [
+      { id: "app-1", projectId: "my-app", runtimeHandle: { id: "app-1" } },
+    ];
+    mockGetAttachCommand.mockResolvedValue("sprite console -s ao-app-1");
     mockExec.mockRejectedValue(new Error("command not found"));
 
     await program.parseAsync(["node", "test", "open", "app-1"]);
 
     const output = consoleSpy.mock.calls.map((c) => String(c[0])).join("\n");
-    expect(output).toContain("tmux attach");
+    expect(output).toContain("sprite console -s ao-app-1");
   });
 
   it("shows 'No sessions to open' when none exist", async () => {
-    mockTmux.mockResolvedValue(null);
+    mockSessionsRef.current = [];
 
     await program.parseAsync(["node", "test", "open", "my-app"]);
 

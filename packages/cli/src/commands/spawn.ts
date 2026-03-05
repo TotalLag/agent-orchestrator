@@ -6,6 +6,8 @@ import { exec } from "../lib/shell.js";
 import { banner } from "../lib/format.js";
 import { getSessionManager } from "../lib/create-session-manager.js";
 import { preflight } from "../lib/preflight.js";
+import { getRuntime } from "../lib/plugins.js";
+import { getAttachCommand } from "../lib/session-utils.js";
 
 /**
  * Run pre-flight checks for a project once, before any sessions are spawned.
@@ -49,9 +51,10 @@ async function spawnSession(
     console.log(`  Worktree: ${chalk.dim(session.workspacePath ?? "-")}`);
     if (session.branch) console.log(`  Branch:   ${chalk.dim(session.branch)}`);
 
-    // Show the tmux name for attaching (stored in metadata or runtimeHandle)
+    const runtime = getRuntime(config, projectId);
+    const attachCmd = await getAttachCommand(session, runtime);
     const tmuxTarget = session.runtimeHandle?.id ?? session.id;
-    console.log(`  Attach:   ${chalk.dim(`tmux attach -t ${tmuxTarget}`)}`);
+    console.log(`  Attach:   ${chalk.dim(attachCmd)}`);
     console.log();
 
     // Open terminal tab if requested
