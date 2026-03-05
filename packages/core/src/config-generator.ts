@@ -240,9 +240,9 @@ export function generateConfigFromUrl(options: GenerateConfigOptions): Record<st
   return {
     port,
     defaults: {
-      runtime: "tmux",
-      agent: "claude-code",
-      workspace: "worktree",
+      runtime: "sprites",
+      agent: "opencode",
+      workspace: "clone",
       notifiers: ["desktop"],
     },
     projects: {

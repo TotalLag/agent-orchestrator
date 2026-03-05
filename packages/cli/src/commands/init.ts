@@ -234,7 +234,6 @@ export function registerInit(program: Command): void {
           "Data directory (session metadata)",
           "~/.agent-orchestrator",
         );
-        const worktreeDir = await prompt(rl, "Worktree directory", "~/.worktrees");
         const freePort = await findFreePort(DEFAULT_PORT);
         if (freePort === null) {
           console.log(
@@ -259,9 +258,9 @@ export function registerInit(program: Command): void {
 
         // Default plugins
         console.log(chalk.bold("\n  Default Plugins\n"));
-        const runtime = await prompt(rl, "Runtime (tmux, process)", "tmux");
-        const agent = await prompt(rl, "Agent (claude-code, codex, aider)", "claude-code");
-        const workspace = await prompt(rl, "Workspace (worktree, clone)", "worktree");
+        const runtime = await prompt(rl, "Runtime (sprites, tmux, process)", "sprites");
+        const agent = await prompt(rl, "Agent (opencode, claude-code, codex, aider)", "opencode");
+        const workspace = await prompt(rl, "Workspace (clone, worktree)", "clone");
         const notifiersStr = await prompt(
           rl,
           "Notifiers (comma-separated: desktop, slack)",
@@ -280,7 +279,6 @@ export function registerInit(program: Command): void {
 
         const config: Record<string, unknown> = {
           dataDir,
-          worktreeDir,
           port,
           defaults: { runtime, agent, workspace, notifiers },
           projects: {} as Record<string, unknown>,
@@ -343,7 +341,7 @@ export function registerInit(program: Command): void {
 
         const checks = [
           { name: "Git", pass: (await execSilent("git", ["--version"])) !== null },
-          { name: "tmux", pass: env.hasTmux },
+          { name: "tmux", pass: runtime !== "tmux" || env.hasTmux },
           { name: "GitHub CLI", pass: env.hasGh },
           ...(projectPath
             ? [
@@ -381,7 +379,7 @@ export function registerInit(program: Command): void {
 
         console.log(chalk.dim("See SETUP.md for detailed configuration options.\n"));
 
-        if (!env.hasTmux) {
+        if (runtime === "tmux" && !env.hasTmux) {
           console.log(chalk.yellow("Note: tmux is required for the default runtime."));
           console.log(chalk.dim("Install with: brew install tmux\n"));
         }
@@ -463,12 +461,11 @@ async function handleAutoMode(outputPath: string, smart: boolean): Promise<void>
   }
   const config: Record<string, unknown> = {
     dataDir: "~/.agent-orchestrator",
-    worktreeDir: "~/.worktrees",
     port: port ?? DEFAULT_PORT,
     defaults: {
-      runtime: "tmux",
-      agent: "claude-code",
-      workspace: "worktree",
+      runtime: "sprites",
+      agent: "opencode",
+      workspace: "clone",
       notifiers: ["desktop"],
     },
     projects: {
@@ -526,9 +523,6 @@ async function handleAutoMode(outputPath: string, smart: boolean): Promise<void>
   }
 
   // Show warnings
-  if (!env.hasTmux) {
-    console.log(chalk.yellow("⚠ tmux not found - install with: brew install tmux"));
-  }
   if (!env.ghAuthed && env.hasGh) {
     console.log(chalk.yellow("⚠ GitHub CLI not authenticated - run: gh auth login"));
   }

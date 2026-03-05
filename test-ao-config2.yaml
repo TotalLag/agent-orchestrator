@@ -1,16 +1,15 @@
 dataDir: ~/.agent-orchestrator
-worktreeDir: ~/.worktrees
 port: 3000
 defaults:
-  runtime: tmux
-  agent: claude-code
-  workspace: worktree
+  runtime: sprites
+  agent: opencode
+  workspace: clone
   notifiers:
     - desktop
 projects:
   ao-35:
     repo: ComposioHQ/agent-orchestrator
-    path: /Users/equinox/.worktrees/ao/ao/ao-35
+    path: /home/master/silknetwork/projects/agent-orchestrator
     defaultBranch: feat/seamless-onboarding
     agentRules: >-
       Always run tests before pushing.

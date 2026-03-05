@@ -25,7 +25,8 @@ export const manifest = {
 
 /** Run a git command in a given directory */
 async function git(cwd: string, ...args: string[]): Promise<string> {
-  const { stdout } = await execFileAsync("git", args, { cwd });
+  const gitPath = process.env.GIT_PATH || "/usr/bin/git";
+  const { stdout } = await execFileAsync(gitPath, args, { cwd });
   return stdout.trimEnd();
 }
 

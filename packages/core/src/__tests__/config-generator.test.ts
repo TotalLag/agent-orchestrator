@@ -252,9 +252,9 @@ describe("generateConfigFromUrl", () => {
     // Check top-level structure
     expect(config.port).toBe(3000);
     expect(config.defaults).toEqual({
-      runtime: "tmux",
-      agent: "claude-code",
-      workspace: "worktree",
+      runtime: "sprites",
+      agent: "opencode",
+      workspace: "clone",
       notifiers: ["desktop"],
     });
 
