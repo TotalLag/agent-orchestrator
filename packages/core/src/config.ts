@@ -82,9 +82,9 @@ const ProjectConfigSchema = z.object({
 });
 
 const DefaultPluginsSchema = z.object({
-  runtime: z.string().default("tmux"),
-  agent: z.string().default("claude-code"),
-  workspace: z.string().default("worktree"),
+  runtime: z.string().default("sprites"),
+  agent: z.string().default("opencode"),
+  workspace: z.string().default("clone"),
   notifiers: z.array(z.string()).default(["composio", "desktop"]),
 });
 

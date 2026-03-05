@@ -17,10 +17,14 @@ port: 3000
 
 # Default plugins (these are the defaults — you can omit this section)
 defaults:
-  runtime: tmux           # tmux | process | docker | kubernetes | ssh | e2b
-  agent: claude-code      # claude-code | codex | aider | goose | custom
-  workspace: worktree     # worktree | clone | copy
+  runtime: sprites        # sprites | tmux | process
+  agent: opencode         # opencode | claude-code | codex | aider
+  workspace: clone        # clone | worktree
   notifiers: [desktop]    # desktop | slack | discord | webhook | email
+
+# Sprites runtime requires a token in your shell environment.
+# Example:
+#   export SPRITES_TOKEN=your_token_here
 
 # Projects — at minimum, specify repo and path
 projects:

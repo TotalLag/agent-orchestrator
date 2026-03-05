@@ -200,6 +200,11 @@ describe("isProcessRunning", () => {
     expect(await agent.isProcessRunning(handle)).toBe(false);
   });
 
+  it("returns true for sprites runtime handles", async () => {
+    const handle: RuntimeHandle = { id: "x", runtimeName: "sprites", data: {} };
+    expect(await agent.isProcessRunning(handle)).toBe(true);
+  });
+
   it("returns false on tmux command failure", async () => {
     mockExecFileAsync.mockRejectedValue(new Error("tmux not running"));
     expect(await agent.isProcessRunning(makeTmuxHandle())).toBe(false);

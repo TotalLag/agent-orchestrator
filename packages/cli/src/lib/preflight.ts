@@ -54,6 +54,15 @@ async function checkTmux(): Promise<void> {
   }
 }
 
+async function checkSpritesToken(): Promise<void> {
+  const token = process.env["SPRITES_TOKEN"]?.trim();
+  if (!token) {
+    throw new Error(
+      "SPRITES_TOKEN is not set. Set SPRITES_TOKEN in your environment before using runtime=sprites.",
+    );
+  }
+}
+
 /**
  * Check that the GitHub CLI is installed and authenticated.
  * Distinguishes between "not installed" and "not authenticated"
@@ -77,5 +86,6 @@ export const preflight = {
   checkPort,
   checkBuilt,
   checkTmux,
+  checkSpritesToken,
   checkGhAuth,
 };
