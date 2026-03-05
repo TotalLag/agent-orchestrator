@@ -88,18 +88,40 @@ ao spawn my-project 123
 
 Eight slots. Every abstraction is swappable.
 
-| Slot | Default | Alternatives |
-|------|---------|-------------|
-| Runtime | tmux | docker, k8s, process |
-| Agent | claude-code | codex, aider, opencode |
-| Workspace | worktree | clone |
-| Tracker | github | linear |
-| SCM | github | — |
-| Notifier | desktop | slack, composio, webhook |
-| Terminal | iterm2 | web |
-| Lifecycle | core | — |
+| Slot      | Default     | Alternatives                  |
+| --------- | ----------- | ----------------------------- |
+| Runtime   | tmux        | sprites, docker, k8s, process |
+| Agent     | claude-code | codex, aider, opencode        |
+| Workspace | worktree    | clone                         |
+| Tracker   | github      | linear                        |
+| SCM       | github      | —                             |
+| Notifier  | desktop     | slack, composio, webhook      |
+| Terminal  | iterm2      | web                           |
+| Lifecycle | core        | —                             |
 
 All interfaces defined in [`packages/core/src/types.ts`](packages/core/src/types.ts). A plugin implements one interface and exports a `PluginModule`. That's it.
+
+#### About Sprites Runtime
+
+**Sprites** are cloud-based sandboxes for running AI agents, provided by [sprites.dev](https://sprites.dev) (powered by Fly.io). They're an alternative to local tmux sessions, offering:
+
+- **Isolated environments**: Each agent runs in its own remote sandbox, completely isolated from your local machine
+- **No local dependencies**: No need to install agent dependencies locally (Claude Code, Codex, etc.) — they run in the cloud
+- **Cross-platform consistency**: Agents run identically regardless of your local OS
+- **Managed lifecycle**: Sessions are automatically cleaned up when agents finish
+
+**Using sprites:**
+
+1. Get a Sprites API token from [sprites.dev](https://sprites.dev)
+2. Set `SPRITES_TOKEN` environment variable: `export SPRITES_TOKEN=your_token_here`
+3. Configure in `agent-orchestrator.yaml`:
+
+```yaml
+defaults:
+  runtime: sprites
+```
+
+Sprites is now the default runtime — no additional configuration needed beyond the token. If the token is missing, the orchestrator falls back to tmux automatically.
 
 ## Configuration
 
@@ -130,7 +152,7 @@ reactions:
     action: send-to-agent
     escalateAfter: 30m
   approved-and-green:
-    auto: false       # flip to true for auto-merge
+    auto: false # flip to true for auto-merge
     action: notify
 ```
 
@@ -177,12 +199,12 @@ See [CLAUDE.md](CLAUDE.md) for code conventions and architecture details.
 
 ## Documentation
 
-| Doc | What it covers |
-|-----|---------------|
-| [Setup Guide](SETUP.md) | Detailed installation and configuration |
-| [Examples](examples/) | Config templates (GitHub, Linear, multi-project, auto-merge) |
-| [CLAUDE.md](CLAUDE.md) | Architecture, conventions, plugin pattern |
-| [Troubleshooting](TROUBLESHOOTING.md) | Common issues and fixes |
+| Doc                                   | What it covers                                               |
+| ------------------------------------- | ------------------------------------------------------------ |
+| [Setup Guide](SETUP.md)               | Detailed installation and configuration                      |
+| [Examples](examples/)                 | Config templates (GitHub, Linear, multi-project, auto-merge) |
+| [CLAUDE.md](CLAUDE.md)                | Architecture, conventions, plugin pattern                    |
+| [Troubleshooting](TROUBLESHOOTING.md) | Common issues and fixes                                      |
 
 ## Contributing
 
