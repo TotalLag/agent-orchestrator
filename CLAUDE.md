@@ -220,3 +220,79 @@ Config loaded from `agent-orchestrator.yaml` (see `agent-orchestrator.yaml.examp
 4. **Two-tier event handling** — auto-handle routine issues, notify human when judgment needed
 5. **Backwards-compatible metadata** — flat key=value files
 6. **Security first** — `execFile` not `exec`, validate all external input
+
+## Lessons Learned: sprites.dev + opencode + ZAI
+
+### Configuration Requirements
+
+When using sprites.dev runtime with opencode agent and ZAI LLM provider:
+
+1. **Two environment variables required:**
+   - `SPRITES_TOKEN` — authenticates with sprites.dev CLI
+   - `Z_AI_API_KEY` — authenticates with ZAI API
+
+2. **OpenCode config must include API key reference:**
+   The sprite's `~/.config/opencode/opencode.json` must have:
+
+   ```json
+   {
+     "provider": {
+       "zai-coding-plan": {
+         "options": {
+           "baseURL": "https://api.z.ai/api/coding/paas/v4",
+           "apiKey": "{env:Z_AI_API_KEY}"
+         }
+       }
+     }
+   }
+   ```
+
+   The `"{env:Z_AI_API_KEY}"` syntax tells OpenCode to read from the environment variable.
+
+3. **Config is copied, not shared:**
+   The runtime-sprites plugin copies the local `~/.config/opencode/` to the sprite at session creation. If the local config lacks the API key reference, the sprite won't have it either.
+
+### Session Flow (sprites + opencode)
+
+```
+ao spawn <project> [issue]
+    │
+    ├─► Workspace: create git worktree + feature branch
+    │
+    ├─► Runtime (sprites):
+    │     ├─► Create sprite: ao-{sessionId}
+    │     ├─► Clone repo to /home/sprite/workspace
+    │     ├─► Copy ~/.config/opencode to sprite
+    │     ├─► Install opencode-ai via bun
+    │     └─► Start `opencode serve --port 8080`
+    │
+    └─► Agent (opencode):
+          └─► POST initial prompt to http://127.0.0.1:8080/session/{id}/message
+```
+
+### Troubleshooting
+
+| Symptom                       | Cause                                    | Fix                                                                    |
+| ----------------------------- | ---------------------------------------- | ---------------------------------------------------------------------- |
+| `Z_AI_API_KEY not set` error  | OpenCode config missing apiKey reference | Add `"apiKey": "{env:Z_AI_API_KEY}"` to provider options               |
+| 401 Unauthorized on sprites   | `SPRITES_TOKEN` not set                  | Export `SPRITES_TOKEN` before running `ao`                             |
+| OpenCode not responding       | Server not started or wrong password     | Check `/tmp/opencode.log` on sprite, verify `OPENCODE_SERVER_PASSWORD` |
+| Session created but no output | Sprite missing opencode config           | Ensure local `~/.config/opencode/opencode.json` exists before spawning |
+
+### Testing the Setup
+
+```bash
+# 1. Set both tokens (can be the same value)
+export SPRITES_TOKEN="your-zai-api-key"
+export Z_AI_API_KEY="$SPRITES_TOKEN"
+
+# 2. Verify local OpenCode config has apiKey reference
+cat ~/.config/opencode/opencode.json | grep -A3 "zai-coding-plan"
+
+# 3. Build and spawn
+pnpm build
+ao spawn my-project "test message"
+
+# 4. Verify on sprite
+sprite exec -s ao-{sessionId} -- curl -u "opencode:{password}" http://127.0.0.1:8080/sessions
+```
